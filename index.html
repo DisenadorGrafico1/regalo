@@ -3,8 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+/* Regalo de una sola vez: si este dispositivo ya lo abrió, la página queda en negro y no carga nada.
+   Para probarlo sin bloquearlo, añade ?reiniciar al enlace. */
+(function(){
+  var K = 'regalo-flores-abierto', v = null;
+  try {
+    if (/[?&]reiniciar/.test(location.search)){
+      localStorage.removeItem(K);
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+    v = localStorage.getItem(K);
+  } catch(e) {}
+  if (v){
+    window.__bloqueado = true;
+    try { window.stop(); } catch(e) {}
+    document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000"><style>html,body{margin:0;height:100%;background:#000}</style></head><body></body>';
+  }
+})();
+</script>
 <title>Un regalo para ti</title>
-<meta name="claude:search" content="Una página-regalo animada: una caja de regalo que, al tocarla, se abre con un destello y revela un ramo de rosas, girasoles, tulipanes, lirios y lavanda que crece y florece. Solo se puede abrir una vez en cada dispositivo. Hay pétalos que caen, fuegos artificiales con forma de corazón, estrellas, música de cajita y una tarjeta que dice «Para ti». Es como una tarjeta digital romántica o de San Valentín.">
+<meta name="claude:search" content="Una página-regalo animada: una caja de regalo que, al tocarla, se abre con un destello y revela un ramo de rosas, girasoles, tulipanes, lirios y lavanda que crece y florece. Solo se puede abrir una vez en cada dispositivo; después la pantalla queda en negro. Hay pétalos que caen, fuegos artificiales con forma de corazón, estrellas, música de cajita y una tarjeta que dice «Para ti». Es como una tarjeta digital romántica o de San Valentín.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Quicksand:wght@400;600&display=swap" rel="stylesheet">
@@ -102,13 +121,6 @@ canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .ui button[hidden]{display:none}
 .tip{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:7;font-size:13px;opacity:0;transition:opacity 1s;white-space:nowrap}
 .tip.on{opacity:.6}
-#locked{position:fixed;inset:0;z-index:3;display:grid;place-items:center;padding:24px;text-align:center}
-#locked[hidden]{display:none}
-#locked .heart{font-size:84px;line-height:1;color:#ff4f7e;text-shadow:0 0 30px #ff4f7e,0 0 60px #ff4f7e88;animation:beat 1.6s ease-in-out infinite}
-@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.15)}30%{transform:scale(1)}45%{transform:scale(1.1)}}
-#locked h2{font:700 clamp(34px,8vw,52px)/1.05 "Dancing Script",cursive;margin:18px 0 10px;color:#ffd0dc;text-shadow:0 0 20px #ff4f7e}
-#locked p{margin:0 auto;max-width:28em;opacity:.85}
-#locked small{display:block;margin-top:14px;opacity:.55;font-size:14px}
 
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
@@ -125,15 +137,6 @@ canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
       <span class="box"><span class="rv"></span><span class="rh"></span></span>
       <span class="lid"><span class="rv"></span><span class="bow"><i></i><i></i><b></b></span></span>
     </button>
-  </div>
-</div>
-
-<div id="locked" hidden>
-  <div>
-    <div class="heart" aria-hidden="true">♥</div>
-    <h2>Este regalo ya fue abierto</h2>
-    <p>Era un regalo de una sola vez. Lo que viste, guárdalo en tu corazón.</p>
-    <small id="lockedDate"></small>
   </div>
 </div>
 
@@ -154,7 +157,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 <div class="tip" id="tip">Toca la pantalla para lanzar corazones</div>
 
 <script>
-{
+if (!window.__bloqueado) {
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
 const rnd = (a,b) => a + Math.random()*(b-a);
@@ -823,17 +826,7 @@ const store = {
   set(v){ try { localStorage.setItem(KEY, v); } catch(e) {} },
   del(){ try { localStorage.removeItem(KEY); } catch(e) {} }
 };
-if (new URLSearchParams(location.search).has('reiniciar')){
-  store.del();
-  try { history.replaceState(null, '', location.pathname + location.hash); } catch(e) {}
-}
 const openedAt = store.get();
-if (openedAt){
-  $('#giftScene').hidden = true;
-  $('#locked').hidden = false;
-  const d = new Date(Number(openedAt));
-  if (!isNaN(d)) $('#lockedDate').textContent = 'Se abrió el ' + d.toLocaleDateString('es', {day:'numeric', month:'long', year:'numeric'});
-}
 function openGift(){
   if (busy || openedAt) return; busy = true;
   store.set(String(Date.now()));
