@@ -1,0 +1,55 @@
+# Cada 5 minutos revisa si el regalo ya se abrió (aviso en ntfy.sh).
+# Si se abrió, reemplaza la página por una pantalla negra para siempre.
+name: Apagar el regalo cuando se abra
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Canal a revisar (vacío = el del regalo)'
+        required: false
+      simular:
+        description: 'Solo revisar, sin apagar'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+
+env:
+  TOPIC: regalo-dg1-x7jpa7dexq5r9qiotz
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ¿Se abrió el regalo?
+        id: check
+        run: |
+          if grep -q 'regalo-apagado' index.html; then
+            echo "Ya estaba apagado."; echo "abierto=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          T="${{ inputs.topic }}"; [ -z "$T" ] && T="$TOPIC"
+          n=$(curl -s "https://ntfy.sh/$T/json?poll=1&since=all" | grep -c '"event":"message"' || true)
+          echo "Avisos encontrados: $n"
+          if [ "$n" -gt 0 ]; then echo "abierto=si" >> "$GITHUB_OUTPUT"; else echo "abierto=no" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Apagar la página
+        if: steps.check.outputs.abierto == 'si' && inputs.simular != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="es" style="background:#000"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000"><title></title><!-- regalo-apagado --><style>html,body{margin:0;height:100%;background:#000}</style></head><body></body></html>
+          HTML
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "El regalo se abrió: página apagada"
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true

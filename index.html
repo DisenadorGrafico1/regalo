@@ -4,22 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
-/* Regalo de una sola vez: si este dispositivo ya lo abrió, la página queda en negro y no carga nada.
-   Para probarlo sin bloquearlo, añade ?reiniciar al enlace. */
+/* Regalo de una sola vez.
+   - Este dispositivo recuerda si ya lo abrió.
+   - Además, al abrirlo se avisa a un canal de ntfy.sh; cualquier otro navegador lo consulta
+     antes de mostrar nada, y una tarea de GitHub apaga la página para siempre.
+   - Para probarlo tú sin bloquear ni avisar a nadie, añade ?prueba al enlace. */
 (function(){
-  var K = 'regalo-flores-abierto', v = null;
+  var K = 'regalo-flores-abierto', T = 'regalo-dg1-x7jpa7dexq5r9qiotz', d = document.documentElement, prueba = false, v = null;
+  window.__topic = T;
+  function negro(){
+    window.__bloqueado = true;
+    try { window.stop(); } catch(e) {}
+    d.innerHTML = '<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000"><style>html,body{margin:0;height:100%;background:#000}</style></head><body></body>';
+    d.style.visibility = ''; d.style.background = '#000';
+  }
   try {
-    if (/[?&]reiniciar/.test(location.search)){
-      localStorage.removeItem(K);
+    if (/[?&](prueba|reiniciar)/.test(location.search)){
+      prueba = true; localStorage.removeItem(K);
       history.replaceState(null, '', location.pathname + location.hash);
     }
     v = localStorage.getItem(K);
   } catch(e) {}
-  if (v){
-    window.__bloqueado = true;
-    try { window.stop(); } catch(e) {}
-    document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000"><style>html,body{margin:0;height:100%;background:#000}</style></head><body></body>';
-  }
+  window.__prueba = prueba;
+  if (prueba) return;
+  if (v){ negro(); return; }
+  d.style.visibility = 'hidden'; d.style.background = '#000';
+  var visto = false;
+  function mostrar(){ if (visto) return; visto = true; d.style.visibility = ''; d.style.background = ''; }
+  setTimeout(mostrar, 3500);
+  try {
+    fetch('https://ntfy.sh/' + T + '/json?poll=1&since=all', {cache: 'no-store'})
+      .then(function(r){ return r.text(); })
+      .then(function(t){
+        if (t.indexOf('"event":"message"') > -1 && !window.__abriendo){
+          visto = true; try { localStorage.setItem(K, String(Date.now())); } catch(e) {}
+          negro();
+        } else mostrar();
+      })
+      .catch(mostrar);
+  } catch(e) { mostrar(); }
 })();
 </script>
 <title>Un regalo para ti</title>
@@ -34,6 +57,11 @@ html,body{height:100%}
 body{margin:0;color:var(--ink);font:16px/1.55 Quicksand,system-ui,sans-serif;overflow:hidden;
   background:radial-gradient(ellipse at 50% 110%,#5a1035 0%,#2a0a2e 38%,#0d0718 75%,#05030b 100%);
   -webkit-tap-highlight-color:transparent;user-select:none}
+img,svg,canvas{-webkit-user-drag:none;-webkit-touch-callout:none}
+body{-webkit-touch-callout:none;-webkit-user-select:none}
+#velo{position:fixed;inset:0;z-index:50;background:#000;display:none}
+body.oculto #velo{display:block}
+@media print{body{display:none!important}}
 canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #sky{z-index:0}#front{z-index:5}
 
@@ -149,6 +177,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 </div>
 
 <canvas id="front"></canvas>
+<div id="velo"></div>
 <svg id="build" viewBox="0 0 600 760" aria-hidden="true"></svg>
 
 <div class="ui">
@@ -249,6 +278,7 @@ function drawStar(c, r){
 }
 
 function loop(now){
+  if (window.__bloqueado) return;
   const t = (now - t0)/1000;
   /* cielo */
   sx.clearRect(0,0,W,H);
@@ -829,7 +859,11 @@ const store = {
 const openedAt = store.get();
 function openGift(){
   if (busy || openedAt) return; busy = true;
-  store.set(String(Date.now()));
+  window.__abriendo = true;
+  if (!window.__prueba){
+    store.set(String(Date.now()));
+    try { fetch('https://ntfy.sh/' + window.__topic, {method:'POST', body:'El regalo se abrió', keepalive:true}).catch(() => {}); } catch(e) {}
+  }
   startMusic();
   gift.classList.add('shake');
   setTimeout(() => {
@@ -859,6 +893,25 @@ function showBouquet(){
   }, reduce ? 0 : 4200);
   $('#sound').hidden = false;
 }
+
+/* Trabas contra capturas (una página web no puede impedirlas del todo):
+   sin menú contextual, sin arrastrar ni copiar, y pantalla negra si la página
+   pierde el foco o pasa a segundo plano (herramientas de captura, cambio de app). */
+for (const ev of ['contextmenu','dragstart','copy','cut','selectstart'])
+  addEventListener(ev, e => e.preventDefault());
+const velo = on => document.body.classList.toggle('oculto', on);
+addEventListener('blur', () => velo(true));
+addEventListener('focus', () => velo(false));
+addEventListener('pagehide', () => velo(true));
+addEventListener('pageshow', () => velo(false));
+document.addEventListener('visibilitychange', () => velo(document.hidden));
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'printscreen' || ((e.metaKey || e.ctrlKey) && (k === 's' || k === 'p')) || (e.metaKey && e.shiftKey && ['3','4','5'].includes(k))){
+    velo(true); e.preventDefault(); setTimeout(() => velo(false), 1500);
+  }
+});
+addEventListener('keyup', e => { if (e.key === 'PrintScreen'){ velo(true); setTimeout(() => velo(false), 1500); } });
 
 /* tocar cualquier parte = lluvia de corazones */
 addEventListener('click', e => {
